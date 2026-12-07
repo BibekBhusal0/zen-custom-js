@@ -244,6 +244,14 @@
   }
 }
 
+/* Zen's floating URL bar shades the page around it; step aside until it closes.
+   :popover-open as well, because a window-modal dialog can close the bar's
+   popover and leave zen-floating-urlbar behind. */
+:root:has(#urlbar[zen-floating-urlbar="true"]:popover-open) #search-engine-switcher-container {
+  visibility: hidden !important;
+  opacity: 0 !important;
+}
+
 /* Never overlay fullscreen content */
 :root:is([inFullscreen="true"], [inDOMFullscreen="true"]) {
   #search-engine-switcher-container {
