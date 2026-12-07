@@ -1,6 +1,6 @@
-import { getSearchEngineFavicon } from "../utils/favicon.js";
+import { setSearchEngineIcon } from "../utils/favicon.js";
 import { startupFinish } from "../utils/startup-finish.js";
-import { parseElement, escapeXmlAttribute } from "../utils/parse.js";
+import { parseElement, escapeXmlAttribute, xulImage } from "../utils/parse.js";
 import { PREFS } from "./utils/prefs.js";
 import { addPrefListener } from "../utils/pref.js";
 import { getVisibleEngines, getEngineByName, getDefaultEngine } from "../utils/search-service.js";
@@ -164,10 +164,8 @@ const SearchEngineSwitcher = {
   updateSelectedEngineDisplay() {
     if (!this._currentSearchInfo || !this._engineSelect) return;
     const { engine, host } = this._currentSearchInfo;
-    const img = parseElement("<img>");
-    img.src = engine
-      ? getSearchEngineFavicon(engine)
-      : "chrome://browser/skin/zen-icons/search-glass.svg";
+    const img = xulImage(engine ? "" : "chrome://browser/skin/zen-icons/search-glass.svg");
+    if (engine) setSearchEngineIcon(img, engine);
     const label = engine ? engine.name : host || "Unknown search";
     const nameSpan = parseElement(`<span>${escapeXmlAttribute(label)}</span>`);
     this._engineSelect.replaceChildren(img, nameSpan);
@@ -373,9 +371,9 @@ const SearchEngineSwitcher = {
           <span>${escapeXmlAttribute(engine.name)}</span>
         </div>
       `);
-      const img = parseElement("<img>");
-      img.src = getSearchEngineFavicon(engine);
+      const img = xulImage();
       option.prepend(img);
+      setSearchEngineIcon(img, engine);
       option.addEventListener("mousedown", (e) => this.handleEngineClick(e, engine));
       this._engineOptions.append(option);
     });
