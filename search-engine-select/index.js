@@ -2,7 +2,7 @@ import { getSearchEngineFavicon } from "../utils/favicon.js";
 import { startupFinish } from "../utils/startup-finish.js";
 import { parseElement, escapeXmlAttribute } from "../utils/parse.js";
 import { PREFS } from "./utils/prefs.js";
-import { addPrefListener } from "../utils/pref.js";
+import { addPrefListener, removePrefListener } from "../utils/pref.js";
 import { getVisibleEngines, getEngineByName, getDefaultEngine } from "../utils/search-service.js";
 import { openLink } from "../utils/open-link.js";
 import { setupCommandPaletteIntegration } from "./command-palette.js";
@@ -19,6 +19,11 @@ const SearchEngineSwitcher = {
   _isDragging: false,
   _startY: 0,
   _initialTop: 0,
+  _preferredTop: null,
+  _dragBounds: null,
+  _dragMoved: false,
+  _containerObserver: null,
+  _sizeListener: null,
   _boundListeners: {},
   _progressListener: null,
   _resizeObserver: null,
@@ -147,8 +152,11 @@ const SearchEngineSwitcher = {
   _show() {
     if (!this._container) return;
     if (this._dismissedBrowsers.has(gBrowser.selectedBrowser)) return;
+    const appearing = this._container.style.display !== "flex";
     this._container.style.display = "flex";
     this.updateSelectedEngineDisplay();
+    // The window may have changed size since the switcher was last shown.
+    if (appearing) this.applyPosition();
     this.handleSplitOrGlance();
   },
 
@@ -187,6 +195,8 @@ const SearchEngineSwitcher = {
     this.updateSwitcherVisibility();
     this.handleSplitOrGlance();
     this.observeSelectedBrowser();
+    // Zen fires GlanceOpen once the Glance animation has finished (handled in
+    // attachEventListeners). The timer covers Zen versions without that event.
     if (gBrowser.selectedTab?.hasAttribute("zen-glance-tab")) {
       setTimeout(() => this.updatePosition(), 500);
     }
@@ -345,7 +355,36 @@ const SearchEngineSwitcher = {
     PREFS.debugLog("Switcher dismissed for this tab.");
   },
 
+  // Limits for style.top that keep the whole switcher 10px inside the window.
+  // The stylesheet centres the switcher on its top value (translateY(-50%)) and
+  // scales it, so measure that offset instead of treating top as its top edge.
+  // Returns null while the switcher has no size (hidden, e.g. in fullscreen).
+  topBounds() {
+    const rect = this._container.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const shift = rect.top - this._container.offsetTop;
+    const min = 10 - shift;
+    return { min, max: Math.max(min, window.innerHeight - rect.height - 10 - shift) };
+  },
+
+  // Show the remembered position, clamped to the current window. The saved
+  // preference is left as it is, so the switcher goes back there once the
+  // window is large enough again.
+  applyPosition() {
+    if (!this._container || this._isDragging || this._container.style.display !== "flex") return;
+    let top = this._preferredTop;
+    const px = /^(-?\d+(?:\.\d+)?)px$/.exec(top);
+    if (px) {
+      const bounds = this.topBounds();
+      // Hidden by CSS: the container observer calls this again once it shows.
+      if (!bounds) return;
+      top = `${Math.min(Math.max(Number(px[1]), bounds.min), bounds.max)}px`;
+    }
+    if (this._container.style.top !== top) this._container.style.top = top;
+  },
+
   createUI() {
+    this._preferredTop = PREFS.yCoor;
     const container = parseElement(`
       <div id="search-engine-switcher-container" style="top: ${PREFS.yCoor};">
         <div id="ses-engine-select"></div>
@@ -389,6 +428,9 @@ const SearchEngineSwitcher = {
     this._dragHandle.style.cursor = "grabbing";
     this._startY = e.clientY;
     this._initialTop = this._container.offsetTop;
+    // Measured once per drag; a window resize or a size change clears them.
+    this._dragBounds = this.topBounds();
+    this._dragMoved = false;
     document.addEventListener("mousemove", this._boundListeners.doDrag);
     document.addEventListener("mouseup", this._boundListeners.stopDrag);
   },
@@ -396,9 +438,12 @@ const SearchEngineSwitcher = {
   doDrag(e) {
     if (!this._isDragging) return;
     e.preventDefault();
+    this._dragBounds ??= this.topBounds();
+    if (!this._dragBounds) return;
+    const { min, max } = this._dragBounds;
     let newTop = this._initialTop + (e.clientY - this._startY);
-    const maxTop = window.innerHeight - this._container.offsetHeight - 10;
-    newTop = Math.max(10, Math.min(newTop, maxTop));
+    newTop = Math.max(min, Math.min(newTop, max));
+    if (newTop !== this._initialTop) this._dragMoved = true;
     this._container.style.top = `${newTop}px`;
   },
 
@@ -407,9 +452,25 @@ const SearchEngineSwitcher = {
     this._isDragging = false;
     this._container.classList.remove("is-dragging");
     this._dragHandle.style.cursor = "grab";
-    if (PREFS.rememberPosition) {
-      PREFS.yCoor = this._container.style.top;
+    this._dragBounds = null;
+    // A click on the handle without moving keeps the remembered position, even
+    // when the switcher is shown clamped in a small window.
+    if (this._dragMoved) {
+      // The window or the size may have changed during the drag. If the
+      // switcher can't be measured now (hidden, e.g. in fullscreen), keep the
+      // remembered position; it is shown clamped again when it reappears.
+      const bounds = this.topBounds();
+      const px = /^(-?\d+(?:\.\d+)?)px$/.exec(this._container.style.top);
+      if (bounds && px) {
+        const top = Math.min(Math.max(Number(px[1]), bounds.min), bounds.max);
+        this._container.style.top = `${top}px`;
+        this._preferredTop = this._container.style.top;
+        if (PREFS.rememberPosition) {
+          PREFS.yCoor = this._container.style.top;
+        }
+      }
     }
+    this._dragMoved = false;
     document.removeEventListener("mousemove", this._boundListeners.doDrag);
     document.removeEventListener("mouseup", this._boundListeners.stopDrag);
   },
@@ -434,13 +495,34 @@ const SearchEngineSwitcher = {
     this._boundListeners.onSplitViewActivated = this.handleSplitOrGlance.bind(this);
     this._boundListeners.onSplitViewDeactivated = this.handleSplitOrGlance.bind(this);
     this._boundListeners.onCompactModeToggled = this.updatePosition.bind(this);
-    this._boundListeners.onResize = this.updatePosition.bind(this);
+    this._boundListeners.onResize = () => {
+      this._dragBounds = null;
+      this.applyPosition();
+      this.updatePosition();
+    };
+    this._boundListeners.onGlanceOpen = this.handleSplitOrGlance.bind(this);
     this._boundListeners.onTabClose = () => {
       this.updatePosition();
       setTimeout(() => this.updatePosition(), 500);
     };
     this._resizeObserver = new ResizeObserver(() => this.updatePosition());
     this.observeSelectedBrowser();
+    // Clamp again when the switcher shows after being hidden by CSS (fullscreen):
+    // its box goes from no size to its real size.
+    this._containerObserver = new ResizeObserver(() => this.applyPosition());
+    this._containerObserver.observe(this._container);
+    // The size setting only changes a CSS transform, which the observer above
+    // doesn't see, so clamp again after the new size has been drawn.
+    this._sizeListener = addPrefListener(PREFS.SIZE, () => {
+      this._dragBounds = null;
+      requestAnimationFrame(() => this.applyPosition());
+    });
+    // Preference observers outlive the window, so remove this one when it closes.
+    this._boundListeners.onUnload = () => {
+      removePrefListener(this._sizeListener);
+      this._sizeListener = null;
+    };
+    window.addEventListener("unload", this._boundListeners.onUnload, { once: true });
 
     gBrowser.tabContainer.addEventListener("TabSelect", this._boundListeners.handleTabSelect);
     gBrowser.addTabsProgressListener(this._progressListener);
@@ -461,6 +543,7 @@ const SearchEngineSwitcher = {
     );
     window.addEventListener("ZenCompactMode:Toggled", this._boundListeners.onCompactModeToggled);
     window.addEventListener("resize", this._boundListeners.onResize);
+    window.addEventListener("GlanceOpen", this._boundListeners.onGlanceOpen);
   },
 
   removeEventListeners() {
@@ -488,12 +571,18 @@ const SearchEngineSwitcher = {
     );
     window.removeEventListener("ZenCompactMode:Toggled", this._boundListeners.onCompactModeToggled);
     window.removeEventListener("resize", this._boundListeners.onResize);
+    window.removeEventListener("GlanceOpen", this._boundListeners.onGlanceOpen);
+    window.removeEventListener("unload", this._boundListeners.onUnload);
     try {
       this._resizeObserver?.disconnect();
     } catch {
       // ignore
     }
     this._resizeObserver = null;
+    this._containerObserver?.disconnect();
+    this._containerObserver = null;
+    removePrefListener(this._sizeListener);
+    this._sizeListener = null;
 
     this._boundListeners = {};
   },
