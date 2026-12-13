@@ -119,7 +119,8 @@
     max-width: 40px;
     width: max-content;
 
-    img {
+    img,
+    image {
       width: 28px;
       height: 28px;
       flex-shrink: 0;
@@ -234,7 +235,8 @@
         font-weight: 600;
       }
 
-      img {
+      img,
+      image {
         width: 16px;
         height: 16px;
         flex-shrink: 0;
