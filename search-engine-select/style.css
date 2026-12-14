@@ -55,7 +55,8 @@
 
     &:hover,
     &.is-dragging,
-    &.options-visible {
+    &.options-visible,
+    &:has(> #ses-engine-options[inert]) {
       opacity: 1;
     }
   }
@@ -66,13 +67,24 @@
 
     &:hover,
     &.is-dragging,
-    &.options-visible {
+    &.options-visible,
+    &:has(> #ses-engine-options[inert]) {
       opacity: 1;
     }
   }
 
   &.in-split-view {
     right: calc(100% - var(--ses-pane-x) - var(--ses-pane-width));
+    max-width: calc(var(--ses-pane-width) / var(--ses-scale));
+    box-sizing: border-box;
+
+    #ses-drag-handle {
+      flex-shrink: 0;
+    }
+
+    #ses-engine-options {
+      max-width: max(120px, calc(var(--ses-pane-width) / var(--ses-scale) - 4px));
+    }
   }
 
   /* Hover and Active States */
@@ -197,6 +209,7 @@
     position: absolute;
     right: 0;
     width: 230px;
+    box-sizing: border-box;
     border-radius: var(--zenux-radius-m);
     max-height: 50vh;
     overflow-y: auto;
@@ -228,7 +241,8 @@
         background-color: var(--zenux-surface-hover);
       }
 
-      &[data-current="true"] {
+      &[data-current="true"]:not([inert] *),
+      &.is-picked {
         background: var(--zenux-accent-soft);
         border-color: var(--zenux-accent-border);
         font-weight: 600;
@@ -283,6 +297,14 @@
     #ses-close-btn {
       right: 4px !important;
       left: unset !important;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #search-engine-switcher-container {
+    &, #ses-engine-select, #ses-engine-select span, #ses-drag-handle, #ses-close-btn {
+      transition: none !important;
     }
   }
 }

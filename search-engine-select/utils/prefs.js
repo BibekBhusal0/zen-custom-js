@@ -8,6 +8,7 @@ class SearchEngineSelectPREFS extends BasePREFS {
   static REMEMBER_POSITION = "extension.search-engine-select.remember-position";
   static AUTOHIDE = "extension.search-engine-select.autohide";
   static Y_COOR = "extension.search-engine-select.y-coor";
+  static SIZE = "extension.search-engine-select.size";
 
   static defaultValues = {
     [SearchEngineSelectPREFS.DEBUG_MODE]: false,
