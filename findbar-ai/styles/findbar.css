@@ -88,7 +88,7 @@ browser {
     align-items: center !important;
     box-sizing: border-box;
     position: fixed;
-    top: 35px;
+    top: var(--browse-bot-findbar-top, 35px);
     right: 15px;
     width: 500px;
     max-width: 800px !important;
@@ -109,6 +109,11 @@ browser {
       visibility 0.2s ease !important;
     animation: initial-animation 0.2s ease;
     filter: blur(0);
+
+    /* Keep the top corners below the bookmarks toolbar. */
+    :root[zen-has-bookmarks] & {
+      --browse-bot-findbar-top: calc(var(--zen-toolbar-height-with-bookmarks, 68px) + 5px);
+    }
 
     &[hidden] {
       display: flex !important;
@@ -144,7 +149,6 @@ browser {
     }
 
     @media -moz-pref("extension.browse-bot.findbar-ai.position", "top-right") {
-      top: 35px;
       left: calc(100% - 15px - var(--findbar-width));
 
       .findbar-resize-handle {
@@ -154,7 +158,6 @@ browser {
     }
 
     @media -moz-pref("extension.browse-bot.findbar-ai.position", "top-left") {
-      top: 35px;
       left: 15px;
 
       .findbar-resize-handle {
