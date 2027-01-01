@@ -6,6 +6,15 @@ export const parseElement = (elementString, type = "html") => {
   let element = new DOMParser().parseFromString(elementString, "text/html");
   if (element.body.children.length) element = element.body.firstChild;
   else element = element.head.firstChild;
+
+  // Chrome images can fail to load after adoption from the parser document.
+  if (
+    element?.matches?.('img[src^="chrome://"]') ||
+    element?.querySelector?.('img[src^="chrome://"]')
+  ) {
+    return document.importNode(element, true);
+  }
+
   return element;
 };
 
